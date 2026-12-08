@@ -1504,6 +1504,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
     T = AT->getElementType();
 
   bool IsSPIRV = Ctx.getTargetInfo().getTriple().isSPIRV();
+  bool IsMatrix = false;
   QualType ElemTy = getElementTypeOf(T, /*IncludeMatrix=*/false);
   unsigned Components = getComponentCountOf(T);
   // In DXIL, signature-backed system values constrain the signature element
@@ -1515,6 +1516,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
       llvm::hlsl::getInterpretationKind(Kind, Stage, CurrentIOType) !=
           llvm::hlsl::SemanticInterpretation::NotAllocated) {
     if (const auto *MT = T->getAs<ConstantMatrixType>()) {
+      IsMatrix = true;
       ElemTy = MT->getElementType();
       Components = isMatrixRowMajor(getLangOpts(), T) ? MT->getNumColumns()
                                                       : MT->getNumRows();
@@ -1594,6 +1596,26 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
     bool IsValidElem = isFloatOrHalfElement(ElemTy) ||
                        isIntUpTo32Element(Ctx, ElemTy) ||
                        (!IsSPIRV && ElemTy->isBooleanType());
+    // Pixel shader output registers are not dynamically indexable, so matrices
+    // with more than one row are rejected while arrays are split into one
+    // SV_Target element per array element.
+    if (IsMatrix) {
+      const auto *MT = T->castAs<ConstantMatrixType>();
+      unsigned MatrixRows = isMatrixRowMajor(getLangOpts(), T)
+                                ? MT->getNumRows()
+                                : MT->getNumColumns();
+      if (MatrixRows > 1 || DeclaredTy != T) {
+        if (IsValidElem && Components <= 4 && DeclaredTy == T)
+          Diag(A->getLoc(), diag::err_hlsl_semantic_too_many_rows)
+              << A->getAttrName() << 1 << MatrixRows;
+        else
+          Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+              << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
+              << /* 16 or 32 bit numeric (or bool) */ (IsSPIRV ? 8 : 7)
+              << DeclaredTy;
+        return;
+      }
+    }
     if (!IsValidElem || Components > 4)
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4

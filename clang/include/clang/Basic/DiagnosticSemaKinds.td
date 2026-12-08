@@ -13986,6 +13986,8 @@ def err_hlsl_semantic_invalid_type
             "32 bit floating-point|16 or 32 bit numeric or bool|"
             "16 or 32 bit numeric}3 type "
             "(was %4)">;
+def err_hlsl_semantic_too_many_rows
+    : Error<"semantic %0 can have at most %1 %plural{1:row|:rows}1 (was %2)">;
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;
 def err_hlsl_semantic_index_overlap : Error<"semantic index overlap %0">;

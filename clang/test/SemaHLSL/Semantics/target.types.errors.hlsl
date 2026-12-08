@@ -2,9 +2,9 @@
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -finclude-default-header -x hlsl -fsyntax-only -verify=expected,spirv %s
 
 // Invalid types of SV_Target: each render target must be a scalar or vector of
-// up to four 16- or 32-bit numeric components (or bool on DXIL), and an array
-// must not overlap another SV_Target. The valid cases are covered by
-// target.types.hlsl.
+// up to four 16- or 32-bit numeric components (or bool on DXIL), multi-row
+// matrices are disallowed, and an array must not overlap another SV_Target. The
+// valid cases are covered by target.types.hlsl.
 
 [shader("pixel")]
 bool4 boolean() : SV_Target { return 0; }
@@ -17,6 +17,21 @@ float4x1 single_row_col_major() : SV_Target { return 0; }
 [shader("pixel")]
 row_major float1x4 single_row_row_major() : SV_Target { return 0; }
 // spirv-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'float1x4 __attribute__((row_major))')}}
+
+[shader("pixel")]
+float2x4 matrix() : SV_Target { return 0; }
+// dxil-error@-1 {{semantic 'SV_Target' can have at most 1 row (was 4)}}
+// spirv-error@-2 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'float2x4' (aka 'matrix<float, 2, 4>'))}}
+
+[shader("pixel")]
+float1x4 col_major_four_rows() : SV_Target { return 0; }
+// dxil-error@-1 {{semantic 'SV_Target' can have at most 1 row (was 4)}}
+// spirv-error@-2 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'float1x4' (aka 'matrix<float, 1, 4>'))}}
+
+[shader("pixel")]
+row_major float4x1 row_major_four_rows() : SV_Target { return 0; }
+// dxil-error@-1 {{semantic 'SV_Target' can have at most 1 row (was 4)}}
+// spirv-error@-2 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'float4x1 __attribute__((row_major))')}}
 
 [shader("pixel")]
 double4 float64() : SV_Target { return 0; }
