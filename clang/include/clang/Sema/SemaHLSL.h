@@ -282,6 +282,8 @@ private:
   struct SemanticInfo {
     HLSLParsedSemanticAttr *Semantic;
     std::optional<uint32_t> Index = std::nullopt;
+    llvm::hlsl::InterpolationModifier InterpModifiers =
+        llvm::hlsl::InterpolationModifier::None;
   };
 
   // The context shared by all semantics with the same IOType during
@@ -293,6 +295,9 @@ private:
     // Lowercased semantic names with indices, mapped to their first use for
     // overlap diagnostics.
     llvm::StringMap<SourceLocation> ActiveSemantics = {};
+    // First SV_Barycentrics input for each perspective mode: [0] perspective,
+    // [1] noperspective.
+    SourceLocation BarycentricsLocs[2];
     // Total components used by clip and cull distance semantics.
     unsigned ClipCullComponents = 0;
     bool DiagnosedClipCullComponents = false;
@@ -310,9 +315,10 @@ private:
   void collectResourceBindingsOnUserRecordDecl(const VarDecl *VD,
                                                const RecordType *RT);
 
-  void checkSemanticAnnotation(FunctionDecl *EntryPoint, const Decl *Param,
+  bool checkSemanticAnnotation(FunctionDecl *EntryPoint, const Decl *Param,
                                const HLSLAppliedSemanticAttr *SemanticAttr,
-                               SemanticContext &SC, unsigned ElementCount);
+                               SemanticContext &SC, unsigned ElementCount,
+                               llvm::hlsl::InterpolationModifier InterpMods);
 
   bool determineActiveSemanticOnScalar(FunctionDecl *FD,
                                        DeclaratorDecl *OutputDecl,
@@ -339,16 +345,16 @@ private:
                                 llvm::dxbc::PSV::SemanticKind SemanticKind);
 
   // Check ElementCount consecutive indices for a system-value interpretation.
-  void diagnoseSystemSemanticIndex(const HLSLAppliedSemanticAttr *A,
+  bool diagnoseSystemSemanticIndex(const HLSLAppliedSemanticAttr *A,
                                    llvm::dxbc::PSV::SemanticKind SemanticKind,
                                    unsigned ElementCount);
 
-  void diagnoseSemanticType(const Decl *D, const HLSLAppliedSemanticAttr *A,
+  bool diagnoseSemanticType(const Decl *D, const HLSLAppliedSemanticAttr *A,
                             llvm::dxbc::PSV::SemanticKind SemanticKind,
                             llvm::Triple::EnvironmentType Stage,
                             SemanticContext &SC, unsigned ElementCount);
 
-  void diagnoseSemanticShaderModel(const HLSLAppliedSemanticAttr *A,
+  bool diagnoseSemanticShaderModel(const HLSLAppliedSemanticAttr *A,
                                    llvm::dxbc::PSV::SemanticKind SemanticKind);
 
   void handleGlobalStructOrArrayOfWithResources(VarDecl *VD);

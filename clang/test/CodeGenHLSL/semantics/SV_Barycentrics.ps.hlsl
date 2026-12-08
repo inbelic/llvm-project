@@ -31,8 +31,8 @@ struct Inputs {
 };
 
 // The parameter's noperspective is inherited unless the field overrides it.
-// Each entry has exactly one barycentric input, which consumes no packed row
-// or SPIR-V location.
+// Each entry has one barycentric input, which consumes no packed row or SPIR-V
+// location.
 float4 main(noperspective Inputs input) : SV_Target {
   return float4(input.barycentrics, input.value);
 }

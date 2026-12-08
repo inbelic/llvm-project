@@ -1150,7 +1150,13 @@ bool SemaHLSL::determineActiveSemanticOnScalar(FunctionDecl *FD,
                         ? MT->getNumRows()
                         : MT->getNumColumns();
 
-  checkSemanticAnnotation(FD, D, A, SC, ElementCount);
+  if (const auto *IA = D->getAttr<HLSLInterpolationModifierAttr>())
+    ActiveSemantic.InterpModifiers =
+        static_cast<InterpolationModifier>(IA->getModifiers());
+
+  if (!checkSemanticAnnotation(FD, D, A, SC, ElementCount,
+                               ActiveSemantic.InterpModifiers))
+    FD->setInvalidDecl();
   OutputDecl->addAttr(A);
 
   unsigned Location = ActiveSemantic.Index.value_or(0);
@@ -1205,6 +1211,10 @@ bool SemaHLSL::determineActiveSemantic(FunctionDecl *FD,
       ActiveSemantic.Index = ActiveSemantic.Semantic->getSemanticIndex();
   }
 
+  if (const auto *IA = D->getAttr<HLSLInterpolationModifierAttr>())
+    ActiveSemantic.InterpModifiers =
+        static_cast<InterpolationModifier>(IA->getModifiers());
+
   const Type *T = D == FD ? &*FD->getReturnType() : &*D->getType();
   T = T->getUnqualifiedDesugaredType();
 
@@ -1220,8 +1230,10 @@ bool SemaHLSL::determineActiveSemantic(FunctionDecl *FD,
       Diag(Field->getLocation(), diag::note_hlsl_semantic_used_here) << Field;
       return false;
     }
-    if (ActiveSemantic.Semantic)
+    if (ActiveSemantic.Semantic) {
+      Info.InterpModifiers = ActiveSemantic.InterpModifiers;
       ActiveSemantic = Info;
+    }
   }
 
   return true;
@@ -1343,14 +1355,15 @@ void SemaHLSL::CheckEntryPoint(FunctionDecl *FD) {
     if (ST == llvm::Triple::Vertex &&
         !checkInterpolationModifiers(FD, nullptr, nullptr))
       FD->setInvalidDecl();
-    determineActiveSemantic(FD, FD, FD, ActiveSemantic, OutputSC);
+    if (!determineActiveSemantic(FD, FD, FD, ActiveSemantic, OutputSC))
+      FD->setInvalidDecl();
   }
 }
 
-void SemaHLSL::checkSemanticAnnotation(
+bool SemaHLSL::checkSemanticAnnotation(
     FunctionDecl *EntryPoint, const Decl *Param,
     const HLSLAppliedSemanticAttr *SemanticAttr, SemanticContext &SC,
-    unsigned ElementCount) {
+    unsigned ElementCount, InterpolationModifier InterpMods) {
   auto *ShaderAttr = EntryPoint->getAttr<HLSLShaderAttr>();
   assert(ShaderAttr && "Entry point has no shader attribute");
   llvm::Triple::EnvironmentType ST = ShaderAttr->getType();
@@ -1361,52 +1374,72 @@ void SemaHLSL::checkSemanticAnnotation(
       llvm::hlsl::getInterpretationKind(Kind, ST, SC.CurrentIOType);
   if (Interpretation == llvm::hlsl::SemanticInterpretation::Invalid) {
     diagnoseSemanticStageMismatch(SemanticAttr, ST, SC.CurrentIOType, Kind);
-    return;
+    return false;
   }
 
   // A system-value name can have an arbitrary interpretation, for example
   // SV_Position on a vertex input. Only the general type restrictions apply.
-  if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary) {
-    diagnoseSemanticType(Param, SemanticAttr, SemanticKind::Arbitrary, ST, SC,
-                         ElementCount);
-    return;
-  }
+  if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary)
+    return diagnoseSemanticType(Param, SemanticAttr, SemanticKind::Arbitrary,
+                                ST, SC, ElementCount);
 
-  diagnoseSystemSemanticIndex(SemanticAttr, Kind, ElementCount);
-  diagnoseSemanticType(Param, SemanticAttr, Kind, ST, SC, ElementCount);
-  diagnoseSemanticShaderModel(SemanticAttr, Kind);
+  bool Valid = true;
+  Valid &= diagnoseSystemSemanticIndex(SemanticAttr, Kind, ElementCount);
+  Valid &=
+      diagnoseSemanticType(Param, SemanticAttr, Kind, ST, SC, ElementCount);
+  Valid &= diagnoseSemanticShaderModel(SemanticAttr, Kind);
+  if (Valid && Kind == SemanticKind::Barycentrics) {
+    bool NoPersp = any(InterpMods & InterpolationModifier::NoPerspective);
+    SourceLocation &Prev = SC.BarycentricsLocs[NoPersp];
+    if (Prev.isValid()) {
+      Diag(Param->getLocation(),
+           diag::err_hlsl_barycentrics_duplicate_perspective)
+          << NoPersp << SemanticAttr->getAttrName();
+      Diag(Prev, diag::note_previous_use);
+      Valid = false;
+    } else {
+      Prev = Param->getLocation();
+    }
+  }
+  return Valid;
 }
 
-void SemaHLSL::diagnoseSemanticShaderModel(const HLSLAppliedSemanticAttr *A,
+bool SemaHLSL::diagnoseSemanticShaderModel(const HLSLAppliedSemanticAttr *A,
                                            SemanticKind Kind) {
   const auto &Triple = getASTContext().getTargetInfo().getTriple();
   if (!Triple.isDXIL())
-    return;
+    return true;
 
   switch (Kind) {
   case SemanticKind::Barycentrics:
   case SemanticKind::ViewID:
-    if (Triple.getOSVersion() < VersionTuple(6, 1))
+    if (Triple.getOSVersion() < VersionTuple(6, 1)) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_in_wrong_shader_model)
           << A->getAttrName() << "6.1";
-    return;
+      return false;
+    }
+    return true;
   case SemanticKind::ShadingRate:
-    if (Triple.getOSVersion() < VersionTuple(6, 4))
+    if (Triple.getOSVersion() < VersionTuple(6, 4)) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_in_wrong_shader_model)
           << A->getAttrName() << "6.4";
-    return;
+      return false;
+    }
+    return true;
   case SemanticKind::StartVertexLocation:
   case SemanticKind::StartInstanceLocation:
-    if (Triple.getOSVersion() < VersionTuple(6, 8))
+    if (Triple.getOSVersion() < VersionTuple(6, 8)) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_in_wrong_shader_model)
           << A->getAttrName() << "6.8";
-    return;
+      return false;
+    }
+    return true;
   default:
-    return;
+    return true;
   }
 }
 
-void SemaHLSL::diagnoseSystemSemanticIndex(const HLSLAppliedSemanticAttr *A,
+bool SemaHLSL::diagnoseSystemSemanticIndex(const HLSLAppliedSemanticAttr *A,
                                            SemanticKind Kind,
                                            unsigned ElementCount) {
   assert(Kind != SemanticKind::Invalid && Kind != SemanticKind::Arbitrary &&
@@ -1420,27 +1453,43 @@ void SemaHLSL::diagnoseSystemSemanticIndex(const HLSLAppliedSemanticAttr *A,
   if (LastIndex > MaxSemanticIndex) {
     Diag(A->getLoc(), diag::err_hlsl_semantic_index_out_of_range)
         << A->getAttrName() << LastIndex << MaxSemanticIndex;
-    return;
+    return false;
   }
   if (LastIndex == 0)
-    return;
+    return true;
 
   switch (Kind) {
   // These semantics are limited by signature packing, not semantic indices.
   case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance:
-    return;
+    return true;
+  case SemanticKind::Barycentrics: {
+    if (ElementCount > 1) {
+      Diag(A->getLoc(), diag::err_hlsl_semantic_too_many_rows)
+          << A->getAttrName() << 1 << ElementCount;
+      return false;
+    }
+    constexpr unsigned MaxBarycentricsIndex = 1;
+    if (LastIndex > MaxBarycentricsIndex) {
+      Diag(A->getLoc(), diag::err_hlsl_semantic_index_out_of_range)
+          << A->getAttrName() << LastIndex << MaxBarycentricsIndex;
+      return false;
+    }
+    return true;
+  }
   case SemanticKind::Target: {
     constexpr unsigned MaxTargetIndex = 7;
-    if (LastIndex > MaxTargetIndex)
+    if (LastIndex > MaxTargetIndex) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_index_out_of_range)
           << A->getAttrName() << LastIndex << MaxTargetIndex;
-    return;
+      return false;
+    }
+    return true;
   }
   default:
     Diag(A->getLoc(), diag::err_hlsl_semantic_indexing_not_supported)
         << A->getAttrName();
-    return;
+    return false;
   }
 }
 
@@ -1480,7 +1529,7 @@ static bool isUIntUpTo32Element(const ASTContext &Ctx, QualType Elem) {
   return Elem->isUnsignedIntegerType() && isIntUpTo32Element(Ctx, Elem);
 }
 
-void SemaHLSL::diagnoseSemanticType(const Decl *D,
+bool SemaHLSL::diagnoseSemanticType(const Decl *D,
                                     const HLSLAppliedSemanticAttr *A,
                                     SemanticKind Kind,
                                     llvm::Triple::EnvironmentType Stage,
@@ -1526,47 +1575,55 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   switch (Kind) {
   case SemanticKind::Barycentrics:
     if ((IsSPIRV ? DeclaredTy != T : ElementCount != 1) ||
-        !isFloatOrHalfElement(ElemTy) || Components != 3)
+        !isFloatOrHalfElement(ElemTy) || Components != 3) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* vector of */ 2 << 3
           << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   case SemanticKind::DispatchThreadID:
   case SemanticKind::GroupID:
   case SemanticKind::GroupThreadID:
-    if (DeclaredTy != T || !isIntUpTo32Element(Ctx, ElemTy) || Components > 3)
+    if (DeclaredTy != T || !isIntUpTo32Element(Ctx, ElemTy) || Components > 3) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 3
           << /* 16 or 32 bit integer */ 0 << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   case SemanticKind::StartVertexLocation:
   case SemanticKind::StartInstanceLocation:
   case SemanticKind::ViewID:
   case SemanticKind::InnerCoverage:
-  case SemanticKind::GroupIndex:
     if (DeclaredTy != T || !T->isScalarType() ||
-        !isIntElementOfWidth(Ctx, T, 32))
+        !isIntElementOfWidth(Ctx, T, 32)) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1 << /* 32 bit integer */ 1
           << DeclaredTy;
-    return;
-  case SemanticKind::Coverage: {
+      return false;
+    }
+    return true;
+  case SemanticKind::Coverage:
     if (any(SC.CurrentIOType & IOType::Out)) {
       if ((IsSPIRV && (DeclaredTy != T || !T->isScalarType())) ||
           !ElemTy->isUnsignedIntegerType() ||
-          !isIntElementOfWidth(Ctx, ElemTy, 32) || Components != 1)
+          !isIntElementOfWidth(Ctx, ElemTy, 32) || Components != 1) {
         Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
             << A->getAttrName() << /* scalar */ 0 << 1
             << /* 32 bit unsigned integer */ 4 << DeclaredTy;
-      return;
+        return false;
+      }
+      return true;
     }
     if (DeclaredTy != T || !T->isScalarType() ||
-        !isIntElementOfWidth(Ctx, T, 32))
+        !isIntElementOfWidth(Ctx, T, 32)) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1 << /* 32 bit integer */ 1
           << DeclaredTy;
-    return;
-  }
+      return false;
+    }
+    return true;
   case SemanticKind::SampleIndex: {
     // DXIL reads SV_SampleIndex with dx.op.sampleIndex.i32 and requires a U32
     // signature component, so only a 32-bit scalar uint is valid. SPIR-V
@@ -1575,20 +1632,33 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
                  DeclaredTy->isUnsignedIntegerType() &&
                  (isIntElementOfWidth(Ctx, DeclaredTy, 32) ||
                   (IsSPIRV && isIntElementOfWidth(Ctx, DeclaredTy, 16)));
-    if (!Valid)
+    if (!Valid) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1
           << /* 32 bit unsigned integer / 16 or 32 bit unsigned integer */
           (IsSPIRV ? 3 : 4) << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   }
+  case SemanticKind::GroupIndex:
+    if (DeclaredTy != T || !T->isScalarType() ||
+        !isIntElementOfWidth(Ctx, T, 32)) {
+      Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+          << A->getAttrName() << /* scalar */ 0 << 1 << /* 32 bit integer */ 1
+          << DeclaredTy;
+      return false;
+    }
+    return true;
   case SemanticKind::Position:
     if ((IsSPIRV ? DeclaredTy != T : ElementCount != 1) ||
-        !isFloatOrHalfElement(ElemTy) || Components != 4)
+        !isFloatOrHalfElement(ElemTy) || Components != 4) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* vector of */ 2 << 4
           << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   case SemanticKind::Target: {
     // Render targets accept float, int, uint, and bool components up to 32
     // bits. SPIR-V fragment outputs cannot use OpTypeBool, so bool is only
@@ -1613,15 +1683,17 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
               << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
               << /* 16 or 32 bit numeric (or bool) */ (IsSPIRV ? 8 : 7)
               << DeclaredTy;
-        return;
+        return false;
       }
     }
-    if (!IsValidElem || Components > 4)
+    if (!IsValidElem || Components > 4) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
           << /* 16 or 32 bit numeric (or bool) */ (IsSPIRV ? 8 : 7)
           << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   }
   case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance: {
@@ -1638,13 +1710,13 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
           << /* 32 bit floating-point / 16 or 32 bit floating-point */
           (IsSPIRV ? 6 : 2) << DeclaredTy;
-      return;
+      return false;
     }
     if (!IsSPIRV) {
       if (ElementCount > llvm::hlsl::MaxClipCullRows) {
         Diag(A->getLoc(), diag::err_hlsl_semantic_too_many_rows)
             << A->getAttrName() << llvm::hlsl::MaxClipCullRows << ElementCount;
-        return;
+        return false;
       }
       SC.ClipCullComponents += ElementCount * Components;
       if (SC.ClipCullComponents >
@@ -1656,10 +1728,10 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
               << llvm::Triple::getEnvironmentTypeName(Stage) << Dir;
           SC.DiagnosedClipCullComponents = true;
         }
-        return;
+        return false;
       }
     }
-    return;
+    return true;
   }
   case SemanticKind::VertexID:
   case SemanticKind::PrimitiveID:
@@ -1669,11 +1741,13 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
     // DXIL requires U16 or U32 signature components. SPIR-V declares these
     // built-ins as 32-bit integers and converts 16-bit declarations.
     if ((IsSPIRV ? !DeclaredTy->isScalarType() : Components != 1) ||
-        !isUIntUpTo32Element(Ctx, ElemTy))
+        !isUIntUpTo32Element(Ctx, ElemTy)) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1
           << /* 16 or 32 bit unsigned integer */ 3 << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   case SemanticKind::InstanceID:
   case SemanticKind::ShadingRate:
     // DXIL permits U32 or U16. SPIR-V requires a 32-bit scalar per:
@@ -1682,21 +1756,25 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
     if ((IsSPIRV ? (DeclaredTy != T || !T->isScalarType()) : Components != 1) ||
         !ElemTy->isUnsignedIntegerType() ||
         !(isIntElementOfWidth(Ctx, ElemTy, 32) ||
-          (!IsSPIRV && isIntElementOfWidth(Ctx, ElemTy, 16))))
+          (!IsSPIRV && isIntElementOfWidth(Ctx, ElemTy, 16)))) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1
           << /* 16 or 32 bit unsigned integer / 32 bit unsigned integer */
           (IsSPIRV ? 4 : 3) << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   case SemanticKind::IsFrontFace:
     // Accept bool, int, or uint (32-bit); SPIR-V FrontFacing BuiltIn is always
     // a bool and CodeGen converts it to the declared type.
     if ((IsSPIRV ? (DeclaredTy != T || !T->isScalarType()) : Components != 1) ||
-        !(ElemTy->isBooleanType() || isIntElementOfWidth(Ctx, ElemTy, 32)))
+        !(ElemTy->isBooleanType() || isIntElementOfWidth(Ctx, ElemTy, 32))) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1
           << /* bool or 32 bit integer */ 5 << DeclaredTy;
-    return;
+      return false;
+    }
+    return true;
   default:
     // Other semantics only have the general signature type restrictions.
     break;
@@ -1707,9 +1785,12 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   QualType ScalarTy = getElementTypeOf(T, /*IncludeMatrix=*/true);
   if (Ctx.getTargetInfo().getTriple().isDXIL() &&
       (ScalarTy->isSpecificBuiltinType(BuiltinType::Double) ||
-       isIntElementOfWidth(Ctx, ScalarTy, 64)))
+       isIntElementOfWidth(Ctx, ScalarTy, 64))) {
     Diag(A->getLoc(), diag::err_hlsl_semantic_64bit_type)
         << A->getAttrName() << DeclaredTy;
+    return false;
+  }
+  return true;
 }
 
 void SemaHLSL::diagnoseAttrStageMismatch(

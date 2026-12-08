@@ -10,10 +10,12 @@ target triple = "dxil-pc-shadermodel6.1-pixel"
 
 define void @main() #0 {
   %b = call <3 x float> @llvm.dx.load.input.v3f32(i32 0, i32 0, i8 0, i32 poison)
-  %x = extractelement <3 x float> %b, i32 0
-  %y = extractelement <3 x float> %b, i32 1
-  %z = extractelement <3 x float> %b, i32 2
-  %a = call float @llvm.dx.load.input.f32(i32 1, i32 0, i8 3, i32 poison)
+  %b2 = call <3 x float> @llvm.dx.load.input.v3f32(i32 1, i32 0, i8 0, i32 poison)
+  %bsum = fadd <3 x float> %b, %b2
+  %x = extractelement <3 x float> %bsum, i32 0
+  %y = extractelement <3 x float> %bsum, i32 1
+  %z = extractelement <3 x float> %bsum, i32 2
+  %a = call float @llvm.dx.load.input.f32(i32 2, i32 0, i8 3, i32 poison)
   %xy = fadd float %x, %y
   %xyz = fadd float %xy, %z
   %result = fadd float %xyz, %a
@@ -26,32 +28,42 @@ attributes #0 = { "hlsl.shader"="pixel" }
 !10 = !{i32 1, i32 8}
 !dx.semantic.signatures = !{!0}
 !0 = !{ptr @main, !1, !2}
-!1 = !{!3, !4}
+!1 = !{!3, !5, !4}
 !2 = !{!6}
 !3 = !{i32 0, !"sv_barycentrics", i32 9, i32 28, !7, i32 7, i32 1, i8 3, i32 -1, i8 -1, i8 0, i8 0, i32 0}
-!4 = !{i32 1, !"A", i32 9, i32 0, !7, i32 2, i32 1, i8 4, i32 0, i8 0, i8 0, i8 0, i32 0}
+!4 = !{i32 2, !"A", i32 9, i32 0, !7, i32 2, i32 1, i8 4, i32 0, i8 0, i8 0, i8 0, i32 0}
+!5 = !{i32 1, !"SV_Barycentrics", i32 9, i32 28, !8, i32 2, i32 1, i8 3, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 !6 = !{i32 0, !"SV_Target", i32 9, i32 16, !7, i32 0, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
 !7 = !{i32 0}
+!8 = !{i32 1}
 
-; ANALYSIS:      Inputs: 2 elements, 1 vectors
+; ANALYSIS:      Inputs: 3 elements, 1 vectors
 ; ANALYSIS-NEXT: 0: sv_barycentrics rows=1 cols=3 at 4294967295:255 usage=7 dynamic=0
-; ANALYSIS-NEXT: 1: A rows=1 cols=4 at 0:0 usage=8 dynamic=0
+; ANALYSIS-NEXT: 1: SV_Barycentrics rows=1 cols=3 at 4294967295:255 usage=7 dynamic=0
+; ANALYSIS-NEXT: 2: A rows=1 cols=4 at 0:0 usage=8 dynamic=0
 ; ANALYSIS-NEXT: Outputs: 1 elements, 1 vectors
 
 ; DXIL: call float @dx.op.loadInput.f32(i32 4, i32 0, i32 0, i8 0, i32 {{.*}})
-; DXIL: call float @dx.op.loadInput.f32(i32 4, i32 0, i32 0, i8 1, i32 {{.*}})
-; DXIL: call float @dx.op.loadInput.f32(i32 4, i32 0, i32 0, i8 2, i32 {{.*}})
-; DXIL: call float @dx.op.loadInput.f32(i32 4, i32 1, i32 0, i8 3, i32 {{.*}})
+; DXIL: call float @dx.op.loadInput.f32(i32 4, i32 1, i32 0, i8 0, i32 {{.*}})
+; DXIL: call float @dx.op.loadInput.f32(i32 4, i32 2, i32 0, i8 3, i32 {{.*}})
 ; MD: !dx.viewIdState = !{![[STATE:[0-9]+]]}
 ; MD: !dx.entryPoints =
 ; MD-DAG: ![[STATE]] = !{[6 x i32] [i32 4, i32 4, i32 0, i32 0, i32 0, i32 1]}
 ; MD-DAG: !{i32 0, !"sv_barycentrics", i8 9, i8 28, !{{[0-9]+}}, i8 7, i32 1, i8 3, i32 -1, i8 -1, ![[P:[0-9]+]]}
+; MD-DAG: !{i32 1, !"SV_Barycentrics", i8 9, i8 28, !{{[0-9]+}}, i8 2, i32 1, i8 3, i32 -1, i8 -1, ![[P]]}
 ; MD-DAG: ![[P]] = !{i32 3, i32 7}
 ; MD-DAG: !{i32 0, i64 4194304}
 
 ; PARTS: Name: ISG1
 ; PARTS:      Name: SV_Barycentrics
 ; PARTS-NEXT: Index: 0
+; PARTS-NEXT: SystemValue: Barycentrics
+; PARTS-NEXT: CompType: Float32
+; PARTS-NEXT: Register: 4294967295
+; PARTS-NEXT: Mask: 7
+; PARTS-NEXT: ExclusiveMask: 7
+; PARTS:      Name: SV_Barycentrics
+; PARTS-NEXT: Index: 1
 ; PARTS-NEXT: SystemValue: Barycentrics
 ; PARTS-NEXT: CompType: Float32
 ; PARTS-NEXT: Register: 4294967295

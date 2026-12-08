@@ -3,6 +3,7 @@
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/cols.ll 2>&1 | FileCheck %s --check-prefix=CHECK-COLS
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/rows.ll 2>&1 | FileCheck %s --check-prefix=CHECK-ROWS
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/index.ll 2>&1 | FileCheck %s --check-prefix=CHECK-INDEX
+; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/same-perspective.ll 2>&1 | FileCheck %s --check-prefix=CHECK-PERSPECTIVE
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/constant.ll 2>&1 | FileCheck %s --check-prefix=CHECK-CONSTANT
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/undefined.ll 2>&1 | FileCheck %s --check-prefix=CHECK-UNDEFINED
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/allocated.ll 2>&1 | FileCheck %s --check-prefix=CHECK-ALLOCATED
@@ -56,8 +57,8 @@ attributes #0 = { "hlsl.shader"="pixel" }
 !3 = !{i32 0, i32 1}
 
 ;--- index.ll
-; CHECK-INDEX: SV_Barycentrics requires semantic index 0
-; Semantic index 1.
+; CHECK-INDEX: SV_Barycentrics requires semantic index 0 or 1
+; Semantic index 2.
 target triple = "dxil-pc-shadermodel6.1-pixel"
 define void @main() #0 { ret void }
 attributes #0 = { "hlsl.shader"="pixel" }
@@ -65,7 +66,21 @@ attributes #0 = { "hlsl.shader"="pixel" }
 !0 = !{ptr @main, !1, null}
 !1 = !{!2}
 !2 = !{i32 0, !"SV_Barycentrics", i32 9, i32 28, !3, i32 2, i32 1, i8 3, i32 -1, i8 -1, i8 0, i8 0, i32 0}
-!3 = !{i32 1}
+!3 = !{i32 2}
+
+;--- same-perspective.ll
+; CHECK-PERSPECTIVE: SV_Barycentrics inputs must have different perspective interpolation modes
+; Two perspective-correct SV_Barycentrics inputs (Linear and LinearCentroid).
+target triple = "dxil-pc-shadermodel6.1-pixel"
+define void @main() #0 { ret void }
+attributes #0 = { "hlsl.shader"="pixel" }
+!dx.semantic.signatures = !{!0}
+!0 = !{ptr @main, !1, null}
+!1 = !{!2, !4}
+!2 = !{i32 0, !"SV_Barycentrics", i32 9, i32 28, !3, i32 2, i32 1, i8 3, i32 -1, i8 -1, i8 0, i8 0, i32 0}
+!3 = !{i32 0}
+!4 = !{i32 1, !"SV_Barycentrics", i32 9, i32 28, !5, i32 3, i32 1, i8 3, i32 -1, i8 -1, i8 0, i8 0, i32 0}
+!5 = !{i32 1}
 
 ;--- constant.ll
 ; CHECK-CONSTANT: SV_Barycentrics requires perspective or noperspective interpolation

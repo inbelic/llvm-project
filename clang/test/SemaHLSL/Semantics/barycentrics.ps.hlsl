@@ -18,6 +18,15 @@ void sample_input(sample noperspective float3 p : SV_Barycentrics) {}
 [shader("pixel")]
 void half_vector(half3 b : SV_Barycentrics) {}
 [shader("pixel")]
+void index_one(float3 b : SV_Barycentrics1) {}
+[shader("pixel")]
+void both_perspectives(float3 p : SV_Barycentrics0,
+                       noperspective float3 q : SV_Barycentrics1) {}
+[shader("pixel")]
+void both_perspectives_reversed(noperspective sample float3 p : SV_Barycentrics0,
+                                centroid float3 q : SV_Barycentrics1) {}
+
+[shader("pixel")]
 void shape_array_one(float3 b[1] : SV_Barycentrics) {}
 // spirv-error@-1 {{semantic 'SV_Barycentrics' must be a vector of 3 components of 16 or 32 bit floating-point type}}
 [shader("pixel")]
@@ -42,15 +51,33 @@ void integer_vector(uint3 b : SV_Barycentrics) {}
 [shader("pixel")]
 void matrix(float1x3 b : SV_Barycentrics) {}
 // expected-error@-1 {{semantic 'SV_Barycentrics' must be a vector of 3 components of 16 or 32 bit floating-point type}}
-// expected-error@-2 {{semantic 'SV_Barycentrics' does not allow indexing}}
+// expected-error@-2 {{semantic 'SV_Barycentrics' can have at most 1 row (was 3)}}
 [shader("pixel")]
 void array(float3 b[2] : SV_Barycentrics) {}
 // expected-error@-1 {{semantic 'SV_Barycentrics' must be a vector of 3 components of 16 or 32 bit floating-point type}}
-// expected-error@-2 {{semantic 'SV_Barycentrics' does not allow indexing}}
+// expected-error@-2 {{semantic 'SV_Barycentrics' can have at most 1 row (was 2)}}
 
 [shader("pixel")]
-void bad_index_one(float3 b : SV_Barycentrics1) {}
-// expected-error@-1 {{semantic 'SV_Barycentrics' does not allow indexing}}
+void bad_index_two(float3 b : SV_Barycentrics2) {}
+// expected-error@-1 {{semantic 'SV_Barycentrics' index 2 exceeds the maximum supported index 1}}
+
+[shader("pixel")]
+void duplicate_perspective(float3 p : SV_Barycentrics0, // expected-note {{previous use is here}}
+                           centroid float3 q : SV_Barycentrics1) {}
+// expected-error@-1 {{cannot have more than one perspective-correct 'SV_Barycentrics' input}}
+
+[shader("pixel")]
+void duplicate_noperspective(noperspective float3 p : SV_Barycentrics0, // expected-note {{previous use is here}}
+                             noperspective sample float3 q : SV_Barycentrics1) {}
+// expected-error@-1 {{cannot have more than one 'noperspective' 'SV_Barycentrics' input}}
+
+struct TwoPerspective {
+  linear float3 p : SV_Barycentrics0; // expected-note {{previous use is here}}
+  centroid float3 q : SV_Barycentrics1;
+  // expected-error@-1 {{cannot have more than one perspective-correct 'SV_Barycentrics' input}}
+};
+[shader("pixel")]
+void duplicate_inherited_noperspective(noperspective TwoPerspective i) {}
 
 [shader("pixel")]
 void flat(nointerpolation float3 b : SV_Barycentrics) {} // expected-note {{conflicting attribute is here}}

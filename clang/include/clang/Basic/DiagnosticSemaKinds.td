@@ -13991,6 +13991,9 @@ def err_hlsl_semantic_too_many_rows
 def err_hlsl_semantic_clip_cull_overflow
     : Error<"clip and cull distance semantics cannot exceed 8 components in %0 "
             "shader %1">;
+def err_hlsl_barycentrics_duplicate_perspective
+    : Error<"cannot have more than one %select{perspective-correct|"
+            "'noperspective'}0 %1 input">;
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;
 def err_hlsl_semantic_index_overlap : Error<"semantic index overlap %0">;

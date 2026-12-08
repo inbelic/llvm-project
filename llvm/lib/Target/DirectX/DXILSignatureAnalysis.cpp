@@ -171,8 +171,8 @@ static Error diagnoseSemanticIndex(const SemanticSignatureElement &E) {
       return signatureError("SV_VertexID requires semantic index 0");
     break;
   case dxbc::PSV::SemanticKind::Barycentrics:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_Barycentrics requires semantic index 0");
+    if (E.SemanticIndices.front() > 1)
+      return signatureError("SV_Barycentrics requires semantic index 0 or 1");
     break;
   case dxbc::PSV::SemanticKind::SampleIndex:
     if (E.SemanticIndices.front() != 0)
@@ -243,6 +243,7 @@ static Error parseSignature(Metadata *MD,
   std::array<bool, MaxSignatureRows> RowNative16 = {};
   std::set<unsigned> ClipCullRows;
   unsigned ClipCullComponents = 0;
+  bool HasBarycentrics[2] = {false, false};
   for (const MDOperand &Op : List->operands()) {
     auto *Node = dyn_cast_or_null<MDNode>(Op);
     if (Error Err = checkElementNode(Node))
@@ -309,6 +310,13 @@ static Error parseSignature(Metadata *MD,
       if (E.InterpMode == Mode::Undefined || E.InterpMode == Mode::Constant)
         return signatureError("SV_Barycentrics requires perspective or "
                               "noperspective interpolation");
+      bool NoPersp = E.InterpMode == Mode::LinearNoperspective ||
+                     E.InterpMode == Mode::LinearNoperspectiveCentroid ||
+                     E.InterpMode == Mode::LinearNoperspectiveSample;
+      if (HasBarycentrics[NoPersp])
+        return signatureError("SV_Barycentrics inputs must have different "
+                              "perspective interpolation modes");
+      HasBarycentrics[NoPersp] = true;
     }
 
     if (Stage == Triple::Vertex && IO == IOType::In &&
