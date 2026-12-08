@@ -1,5 +1,6 @@
 ; RUN: split-file %s %t
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/signed.ll 2>&1 | FileCheck %s --check-prefix=CHECK-SIGNED
+; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/u16.ll 2>&1 | FileCheck %s --check-prefix=CHECK-U16
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/cols.ll 2>&1 | FileCheck %s --check-prefix=CHECK-COLS
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/index.ll 2>&1 | FileCheck %s --check-prefix=CHECK-INDEX
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/allocated.ll 2>&1 | FileCheck %s --check-prefix=CHECK-ALLOCATED
@@ -9,7 +10,7 @@
 ; Each case is a complete module with one invalid SV_SampleIndex declaration.
 
 ;--- signed.ll
-; CHECK-SIGNED: SV_SampleIndex requires a scalar 16- or 32-bit unsigned integer
+; CHECK-SIGNED: SV_SampleIndex requires a scalar 32-bit unsigned integer
 target triple = "dxil-pc-shadermodel6.0-pixel"
 define void @main() #0 { ret void }
 attributes #0 = { "hlsl.shader"="pixel" }
@@ -19,8 +20,19 @@ attributes #0 = { "hlsl.shader"="pixel" }
 !2 = !{i32 0, !"SV_SampleIndex", i32 4, i32 12, !3, i32 1, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 !3 = !{i32 0}
 
+;--- u16.ll
+; CHECK-U16: SV_SampleIndex requires a scalar 32-bit unsigned integer
+target triple = "dxil-pc-shadermodel6.0-pixel"
+define void @main() #0 { ret void }
+attributes #0 = { "hlsl.shader"="pixel" }
+!dx.semantic.signatures = !{!0}
+!0 = !{ptr @main, !1, null}
+!1 = !{!2}
+!2 = !{i32 0, !"SV_SampleIndex", i32 3, i32 12, !3, i32 1, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
+!3 = !{i32 0}
+
 ;--- cols.ll
-; CHECK-COLS: SV_SampleIndex requires a scalar 16- or 32-bit unsigned integer
+; CHECK-COLS: SV_SampleIndex requires a scalar 32-bit unsigned integer
 target triple = "dxil-pc-shadermodel6.0-pixel"
 define void @main() #0 { ret void }
 attributes #0 = { "hlsl.shader"="pixel" }

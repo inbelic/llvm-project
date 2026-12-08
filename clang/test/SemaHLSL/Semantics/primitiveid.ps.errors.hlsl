@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,dxil %s
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,spirv %s
 
 // Invalid type, index and interpolation uses of SV_PrimitiveID. The valid
 // cases are covered by primitiveid.ps.hlsl, and the shader stage and IO
@@ -21,11 +21,14 @@ void bad_bool(bool s : SV_PrimitiveID) {}
 void bad_int64(uint64_t s : SV_PrimitiveID) {}
 // expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint64_t' (aka 'unsigned long'))}}
 [shader("pixel")]
-void bad_vector(uint1 s : SV_PrimitiveID) {}
-// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
+void bad_vector2(uint2 s : SV_PrimitiveID) {}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
 [shader("pixel")]
-void bad_array(uint s[1] : SV_PrimitiveID) {}
-// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint[1]'}}
+void shape_vector1(uint1 s : SV_PrimitiveID) {}
+// spirv-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
+[shader("pixel")]
+void shape_array1(uint s[1] : SV_PrimitiveID) {}
+// spirv-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint[1]'}}
 
 [shader("pixel")]
 void bad_index(uint s : SV_PrimitiveID1) {}

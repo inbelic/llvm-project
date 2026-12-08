@@ -23,21 +23,25 @@ void no_index(uint GI : SV_GroupIndex) {}
 [shader("compute")][numthreads(1,1,1)]
 void array_index(uint3 ID[2] : SV_DispatchThreadID) {}
 // expected-error@-1 {{semantic 'SV_DispatchThreadID' does not allow indexing}}
+// expected-error@-2 {{semantic 'SV_DispatchThreadID' must be a scalar or vector of up to 3 components of 16 or 32 bit integer type}}
 
 // Diagnose uint32_t overflow before checking whether indexing is supported.
 [shader("compute")][numthreads(1,1,1)]
 void array_index_overflow(uint3 ID[2] : SV_DispatchThreadID4294967295) {}
 // expected-error@-1 {{semantic 'SV_DispatchThreadID' index 4294967296 exceeds the maximum supported index 4294967295}}
+// expected-error@-2 {{semantic 'SV_DispatchThreadID' must be a scalar or vector of up to 3 components of 16 or 32 bit integer type}}
 
 // Reaching UINT32_MAX is not overflow; the non-indexable check still applies.
 [shader("compute")][numthreads(1,1,1)]
 void array_index_ends_at_max(uint3 ID[2] : SV_DispatchThreadID4294967294) {}
 // expected-error@-1 {{semantic 'SV_DispatchThreadID' does not allow indexing}}
+// expected-error@-2 {{semantic 'SV_DispatchThreadID' must be a scalar or vector of up to 3 components of 16 or 32 bit integer type}}
 
 // Inner dimensions also derive semantic indices.
 [shader("compute")][numthreads(1,1,1)]
 void nested_array_index(uint3 ID[1][2] : SV_DispatchThreadID) {}
 // expected-error@-1 {{semantic 'SV_DispatchThreadID' does not allow indexing}}
+// expected-error@-2 {{semantic 'SV_DispatchThreadID' must be a scalar or vector of up to 3 components of 16 or 32 bit integer type}}
 
 // SV_Position is non-indexable on pixel shader inputs.
 [shader("pixel")]

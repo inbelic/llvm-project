@@ -343,7 +343,9 @@ private:
 
   void diagnoseSemanticType(const Decl *D, const HLSLAppliedSemanticAttr *A,
                             llvm::dxbc::PSV::SemanticKind SemanticKind,
-                            llvm::hlsl::IOType CurrentIOType);
+                            llvm::Triple::EnvironmentType Stage,
+                            llvm::hlsl::IOType CurrentIOType,
+                            unsigned ElementCount);
 
   void diagnoseSemanticShaderModel(const HLSLAppliedSemanticAttr *A,
                                    llvm::dxbc::PSV::SemanticKind SemanticKind);

@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,dxil %s
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,spirv %s
 
 // Type and index checks for SV_StencilRef. These are independent of the shader
 // stage and IO direction, which are covered by stencilref.stages.hlsl.
@@ -41,10 +41,10 @@ uint2 bad_vector() : SV_StencilRef { return 0; }
 // expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
 struct ArrayOutput {
   uint s[1] : SV_StencilRef;
-  // expected-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint[1]'}}
+  // spirv-error@-1 {{semantic 'SV_StencilRef' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint[1]'}}
 };
 [shader("pixel")]
-ArrayOutput bad_array() { return (ArrayOutput)0; }
+ArrayOutput shape_array() { return (ArrayOutput)0; }
 
 [shader("pixel")]
 uint bad_index() : SV_StencilRef1 { return 0; }

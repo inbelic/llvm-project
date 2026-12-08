@@ -101,10 +101,9 @@ static Error diagnoseSemanticType(const SemanticSignatureElement &E) {
           "SV_ShadingRate requires a scalar 16- or 32-bit unsigned integer");
     break;
   case dxbc::PSV::SemanticKind::SampleIndex:
-    if (E.Rows != 1 || E.Cols != 1 ||
-        (E.CompType != ElementType::U16 && E.CompType != ElementType::U32))
+    if (E.Rows != 1 || E.Cols != 1 || E.CompType != ElementType::U32)
       return signatureError(
-          "SV_SampleIndex requires a scalar 16- or 32-bit unsigned integer");
+          "SV_SampleIndex requires a scalar 32-bit unsigned integer");
     break;
   case dxbc::PSV::SemanticKind::PrimitiveID:
     if (E.Rows != 1 || E.Cols != 1 ||

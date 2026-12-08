@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,dxil %s
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,spirv %s
 
 // Invalid type, index and interpolation uses of SV_IsFrontFace. The valid
 // cases are covered by isfrontface.ps.hlsl, and the shader stage and IO
@@ -15,8 +15,11 @@ void bad_int64(uint64_t s : SV_IsFrontFace) {}
 void bad_vector(bool3 s : SV_IsFrontFace) {}
 // expected-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool3' (aka 'vector<bool, 3>'))}}
 [shader("pixel")]
-void bad_vector1(bool1 s : SV_IsFrontFace) {}
-// expected-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool1' (aka 'vector<bool, 1>'))}}
+void shape_vector1(bool1 s : SV_IsFrontFace) {}
+// spirv-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool1' (aka 'vector<bool, 1>'))}}
+[shader("pixel")]
+void shape_matrix1(bool1x1 s : SV_IsFrontFace) {}
+// spirv-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool1x1' (aka 'matrix<bool, 1, 1>'))}}
 [shader("pixel")]
 void bad_matrix(bool2x2 s : SV_IsFrontFace) {}
 // expected-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool2x2' (aka 'matrix<bool, 2, 2>'))}}
@@ -32,11 +35,11 @@ void bad_int16(int16_t s : SV_IsFrontFace) {}
 void bad_half(half s : SV_IsFrontFace) {}
 // expected-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'half')}}
 [shader("pixel")]
-void bad_array(bool s[1] : SV_IsFrontFace) {}
-// expected-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool[1]'}}
+void shape_array(bool s[1] : SV_IsFrontFace) {}
+// spirv-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool[1]')}}
 [shader("pixel")]
 void bad_array2(bool s[2] : SV_IsFrontFace) {}
-// expected-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool[2]'}}
+// spirv-error@-1 {{semantic 'SV_IsFrontFace' must be a scalar of bool or 32 bit integer type (was 'bool[2]')}}
 // expected-error@-2 {{semantic 'SV_IsFrontFace' does not allow indexing}}
 
 [shader("pixel")]

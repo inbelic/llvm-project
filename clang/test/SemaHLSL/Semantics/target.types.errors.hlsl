@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -fnative-half-type -finclude-default-header -x hlsl -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -finclude-default-header -x hlsl -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -fnative-half-type -finclude-default-header -x hlsl -fsyntax-only -verify=expected,dxil %s
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -finclude-default-header -x hlsl -fsyntax-only -verify=expected,spirv %s
 
 // Invalid types of SV_Target: each render target must be a scalar or vector of
 // up to four 16- or 32-bit floats, and an array must not overlap another
@@ -19,7 +19,7 @@ bool boolean() : SV_Target { return 0; }
 
 [shader("pixel")]
 float2x4 matrix() : SV_Target { return 0; }
-// expected-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'float2x4' (aka 'matrix<float, 2, 4>'))}}
+// spirv-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'float2x4' (aka 'matrix<float, 2, 4>'))}}
 
 [shader("pixel")]
 vector<float, 5> too_wide() : SV_Target { return 0; }

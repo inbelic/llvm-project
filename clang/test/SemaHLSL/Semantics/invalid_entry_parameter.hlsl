@@ -31,6 +31,7 @@ void CSMain3(uint4 ID : SV_DispatchThreadID) {
 [shader("compute")][numthreads(8,8,1)]
 void CSMain4(uint3 ID[2] : SV_DispatchThreadID) {
 // expected-error@-1 {{semantic 'SV_DispatchThreadID' does not allow indexing}}
+// expected-error@-2 {{semantic 'SV_DispatchThreadID' must be a scalar or vector of up to 3 components of 16 or 32 bit integer type (was 'uint3[2]' (aka 'vector<uint, 3>[2]'))}}
 
 }
 

@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -fnative-half-type -fnative-int16-type -triple dxil-pc-shadermodel6.3-library -finclude-default-header -x hlsl -verify -o - %s
-// RUN: %clang_cc1 -fnative-half-type -fnative-int16-type -triple spirv-pc-vulkan1.3-library -finclude-default-header -x hlsl -verify -o - %s
+// RUN: %clang_cc1 -fnative-half-type -fnative-int16-type -triple dxil-pc-shadermodel6.3-library -finclude-default-header -x hlsl -verify=expected,dxil -o - %s
+// RUN: %clang_cc1 -fnative-half-type -fnative-int16-type -triple spirv-pc-vulkan1.3-library -finclude-default-header -x hlsl -verify=expected,spirv -o - %s
 
 // Type and index checks for SV_Coverage: scalar 32-bit int or uint as a pixel
 // input, and 32-bit uint as a pixel output. These are independent of the shader
@@ -73,6 +73,12 @@ uint16_t bad_output_u16(float4 p : SV_Position) : SV_Coverage {
 [shader("pixel")]
 uint2 bad_output_vector(float4 p : SV_Position) : SV_Coverage {
 // expected-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit unsigned integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
+  return 0;
+}
+
+[shader("pixel")]
+uint1 shape_output_vector_one(float4 p : SV_Position) : SV_Coverage {
+// spirv-error@-1 {{semantic 'SV_Coverage' must be a scalar of 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
   return 0;
 }
 

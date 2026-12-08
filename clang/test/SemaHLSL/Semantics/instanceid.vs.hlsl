@@ -16,16 +16,20 @@ uint3 bad_type_vector(uint3 id : SV_InstanceID) : A {
 }
 
 [shader("vertex")]
-uint bad_type_vector_one(uint1 id : SV_InstanceID) : A {
-// dxil-error@-1 {{semantic 'SV_InstanceID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
-// spirv-error@-2 {{semantic 'SV_InstanceID' must be a scalar of 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
+uint ok_dxil_bad_spirv_vector_one(uint1 id : SV_InstanceID) : A {
+// spirv-error@-1 {{semantic 'SV_InstanceID' must be a scalar of 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
   return id.x;
 }
 
 [shader("vertex")]
-uint bad_type_matrix(uint1x1 id : SV_InstanceID) : A {
-// dxil-error@-1 {{semantic 'SV_InstanceID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint1x1' (aka 'matrix<uint, 1, 1>'))}}
-// spirv-error@-2 {{semantic 'SV_InstanceID' must be a scalar of 32 bit unsigned integer type (was 'uint1x1' (aka 'matrix<uint, 1, 1>'))}}
+uint ok_dxil_bad_spirv_array_one(uint id[1] : SV_InstanceID) : A {
+// spirv-error@-1 {{semantic 'SV_InstanceID' must be a scalar of 32 bit unsigned integer type (was 'uint[1]' (aka 'unsigned int[1]'))}}
+  return id[0];
+}
+
+[shader("vertex")]
+uint ok_dxil_bad_spirv_matrix(uint1x1 id : SV_InstanceID) : A {
+// spirv-error@-1 {{semantic 'SV_InstanceID' must be a scalar of 32 bit unsigned integer type (was 'uint1x1' (aka 'matrix<uint, 1, 1>'))}}
   return 0;
 }
 

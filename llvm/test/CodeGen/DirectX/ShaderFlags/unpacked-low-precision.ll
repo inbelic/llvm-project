@@ -2,21 +2,21 @@
 
 ; Unallocated (NotPacked) elements do not occupy signature registers, so only
 ; the instructions that read them contribute type requirements, as in DXC. A
-; 16-bit SV_SampleIndex is read with the 32-bit dx.op.sampleIndex, and an
-; unused 16-bit SV_Barycentrics has no loadInput. Allocated 16-bit signature
-; elements still require low-precision support, including when they share a
-; signature with an unallocated 16-bit element.
+; 16-bit SV_StencilRef written with a 16-bit storeOutput would require
+; low-precision support, while an unused 16-bit SV_StencilRef or SV_Barycentrics
+; has no access instruction and does not. Allocated 16-bit signature elements
+; still require low-precision support, including when they share a signature
+; with an unallocated 16-bit element.
 
 target triple = "dxil-pc-shadermodel6.2-library"
 
-; CHECK: ; Shader Flags Value: 0x00400020
-; CHECK: Function sample_index : 0x00000000
+; CHECK: ; Shader Flags Value: 0x00400820
+; CHECK: Function stencil_ref : 0x00000800
 ; CHECK: Function barycentrics : 0x00400000
 ; CHECK: Function arbitrary : 0x00000020
-; CHECK: Function sample_index_and_arbitrary : 0x00000020
-define void @sample_index() #0 {
+; CHECK: Function stencil_ref_and_arbitrary : 0x00000820
+define void @stencil_ref() #0 {
 entry:
-  %0 = call i32 @llvm.dx.sample.index()
   ret void
 }
 define void @barycentrics() #0 {
@@ -27,17 +27,16 @@ define void @arbitrary() #0 {
 entry:
   ret void
 }
-define void @sample_index_and_arbitrary() #0 {
+define void @stencil_ref_and_arbitrary() #0 {
 entry:
-  %0 = call i32 @llvm.dx.sample.index()
   ret void
 }
 attributes #0 = { "hlsl.shader"="pixel" }
 
 !dx.semantic.signatures = !{!0, !4, !7, !10}
-!0 = !{ptr @sample_index, !1, null}
+!0 = !{ptr @stencil_ref, null, !1}
 !1 = !{!2}
-!2 = !{i32 0, !"SV_SampleIndex", i32 3, i32 12, !3, i32 1, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
+!2 = !{i32 0, !"SV_StencilRef", i32 3, i32 20, !3, i32 0, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 !3 = !{i32 0}
 !4 = !{ptr @barycentrics, !5, null}
 !5 = !{!6}
@@ -45,6 +44,4 @@ attributes #0 = { "hlsl.shader"="pixel" }
 !7 = !{ptr @arbitrary, !8, null}
 !8 = !{!9}
 !9 = !{i32 0, !"A", i32 3, i32 0, !3, i32 1, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
-!10 = !{ptr @sample_index_and_arbitrary, !11, null}
-!11 = !{!2, !12}
-!12 = !{i32 1, !"A", i32 3, i32 0, !3, i32 1, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
+!10 = !{ptr @stencil_ref_and_arbitrary, !8, !1}

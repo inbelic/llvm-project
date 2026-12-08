@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -DSPIRV -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-library -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,dxil %s
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -DSPIRV -fnative-half-type -fnative-int16-type -finclude-default-header -fsyntax-only -verify=expected,spirv %s
 
 // Type, index and interpolation checks for SV_Barycentrics. These are
 // independent of the shader stage and IO direction, which are covered by
@@ -17,6 +17,12 @@ void centroid_input(centroid float3 p : SV_Barycentrics) {}
 void sample_input(sample noperspective float3 p : SV_Barycentrics) {}
 [shader("pixel")]
 void half_vector(half3 b : SV_Barycentrics) {}
+[shader("pixel")]
+void shape_array_one(float3 b[1] : SV_Barycentrics) {}
+// spirv-error@-1 {{semantic 'SV_Barycentrics' must be a vector of 3 components of 16 or 32 bit floating-point type}}
+[shader("pixel")]
+void shape_matrix(float3x1 b : SV_Barycentrics) {}
+// spirv-error@-1 {{semantic 'SV_Barycentrics' must be a vector of 3 components of 16 or 32 bit floating-point type}}
 
 [shader("pixel")]
 void scalar(float b : SV_Barycentrics) {}

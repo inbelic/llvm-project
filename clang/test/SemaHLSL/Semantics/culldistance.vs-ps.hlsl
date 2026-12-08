@@ -43,9 +43,8 @@ void bad_bool(bool c : SV_CullDistance) {}
 // dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'bool')}}
 // spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'bool')}}
 [shader("vertex")]
-float2x2 bad_matrix() : SV_CullDistance { return 0; }
-// dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'float2x2' (aka 'matrix<float, 2, 2>'))}}
-// spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'float2x2' (aka 'matrix<float, 2, 2>'))}}
+float2x2 shape_matrix() : SV_CullDistance { return 0; }
+// spirv-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'float2x2' (aka 'matrix<float, 2, 2>'))}}
 [shader("pixel")]
 void bad_int_array(int c[2] : SV_CullDistance) {}
 // dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'int[2]')}}

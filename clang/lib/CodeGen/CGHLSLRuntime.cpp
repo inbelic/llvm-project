@@ -1748,13 +1748,15 @@ void CGHLSLRuntime::emitDXILUserSemanticStore(llvm::IRBuilder<> &B,
                                               bool EnforceOneElementPerRow) {
   SemanticShape Shape =
       getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
-  assert(!(EnforceOneElementPerRow && Shape.IsMatrix) &&
-         "matrices cannot be split into one element per row");
+  assert(
+      !(EnforceOneElementPerRow && Shape.getNumRows() > 1 && Shape.IsMatrix) &&
+      "multi-row matrices cannot be split into one element per row");
 
   // DXIL pixel shader outputs are not indexable, and each render target must
   // be in the signature row of its semantic index. An SV_Target array is
   // therefore split into one single-row element per render target.
-  SemanticShape RowShape{{}, Shape.Cols, Shape.RowType};
+  SemanticShape RowShape{
+      {}, Shape.Cols, Shape.RowType, Shape.IsMatrix, Shape.IsRowMajor};
   uint32_t FirstSigId = Signature.size();
   if (!EnforceOneElementPerRow)
     Signature.push_back(createSemanticSignatureElement(CGM, FirstSigId,
@@ -2152,8 +2154,8 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
                                   llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
                                   /* SampleId */ 18, InterpMode);
     if (CGM.getTarget().getTriple().isDXIL()) {
-      assert(Type->isIntegerTy() && Type->getIntegerBitWidth() <= 32 &&
-             "SV_SampleIndex must be a 16 or 32 bit scalar integer, as "
+      assert(Type->isIntegerTy(32) &&
+             "SV_SampleIndex must be a 32 bit scalar unsigned integer, as "
              "diagnosed by Sema");
       // The sample index is read with a dedicated operation, but an unpacked
       // element is still added to the input signature for compatibility.
@@ -2161,13 +2163,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
           getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
       Signature.push_back(createSemanticSignatureElement(
           CGM, Signature.size(), Semantic, Index, Shape));
-      llvm::Value *SampleIndex =
-          B.CreateCall(CGM.getIntrinsic(llvm::Intrinsic::dx_sample_index));
-      // dx.op.sampleIndex only has an i32 overload, so a 16-bit declaration
-      // narrows the result. The sample index always fits in 16 bits.
-      if (Type->getIntegerBitWidth() < 32)
-        SampleIndex = B.CreateTrunc(SampleIndex, Type);
-      return SampleIndex;
+      return B.CreateCall(CGM.getIntrinsic(llvm::Intrinsic::dx_sample_index));
     }
     break;
   case llvm::dxbc::PSV::SemanticKind::ViewID:
