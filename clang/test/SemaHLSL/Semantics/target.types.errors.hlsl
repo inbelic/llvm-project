@@ -2,28 +2,36 @@
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-library -fnative-half-type -finclude-default-header -x hlsl -fsyntax-only -verify=expected,spirv %s
 
 // Invalid types of SV_Target: each render target must be a scalar or vector of
-// up to four 16- or 32-bit floats, and an array must not overlap another
-// SV_Target. The valid cases are covered by target.types.hlsl.
+// up to four 16- or 32-bit numeric components (or bool on DXIL), and an array
+// must not overlap another SV_Target. The valid cases are covered by
+// target.types.hlsl.
 
 [shader("pixel")]
-int4 signed_int() : SV_Target { return 0; }
-// expected-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'int4' (aka 'vector<int, 4>'))}}
+bool4 boolean() : SV_Target { return 0; }
+// spirv-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'bool4' (aka 'vector<bool, 4>'))}}
 
 [shader("pixel")]
-uint unsigned_int() : SV_Target { return 0; }
-// expected-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'uint' (aka 'unsigned int'))}}
+float4x1 single_row_col_major() : SV_Target { return 0; }
+// spirv-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'float4x1' (aka 'matrix<float, 4, 1>'))}}
 
 [shader("pixel")]
-bool boolean() : SV_Target { return 0; }
-// expected-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'bool')}}
+row_major float1x4 single_row_row_major() : SV_Target { return 0; }
+// spirv-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'float1x4 __attribute__((row_major))')}}
 
 [shader("pixel")]
-float2x4 matrix() : SV_Target { return 0; }
-// spirv-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'float2x4' (aka 'matrix<float, 2, 4>'))}}
+double4 float64() : SV_Target { return 0; }
+// dxil-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric or bool type (was 'double4' (aka 'vector<double, 4>'))}}
+// spirv-error@-2 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'double4' (aka 'vector<double, 4>'))}}
+
+[shader("pixel")]
+uint64_t int64() : SV_Target { return 0; }
+// dxil-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric or bool type (was 'uint64_t' (aka 'unsigned long'))}}
+// spirv-error@-2 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'uint64_t' (aka 'unsigned long'))}}
 
 [shader("pixel")]
 vector<float, 5> too_wide() : SV_Target { return 0; }
-// expected-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'vector<float, 5>' (vector of 5 'float' values))}}
+// dxil-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric or bool type (was 'vector<float, 5>' (vector of 5 'float' values))}}
+// spirv-error@-2 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric type (was 'vector<float, 5>' (vector of 5 'float' values))}}
 
 // An array uses the render targets of all its elements, so they must not
 // overlap with another SV_Target.

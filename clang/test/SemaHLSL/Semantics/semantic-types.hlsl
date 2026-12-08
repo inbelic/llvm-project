@@ -2,7 +2,7 @@
 
 [shader("pixel")]
 double4 target_double(float4 P : SV_Position) : SV_Target { return (double4)P; }
-// expected-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'double4' (aka 'vector<double, 4>'))}}
+// expected-error@-1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit numeric or bool type (was 'double4' (aka 'vector<double, 4>'))}}
 
 [shader("pixel")]
 float4 position_double(double4 P : SV_Position) : SV_Target { return (float4)P; }

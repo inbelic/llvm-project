@@ -72,9 +72,12 @@ static bool isIntegerComponent(ElementType Type) {
 static Error diagnoseSemanticType(const SemanticSignatureElement &E) {
   switch (E.SemanticKind) {
   case dxbc::PSV::SemanticKind::Target:
-    if (E.CompType != ElementType::F16 && E.CompType != ElementType::F32)
-      return signatureError(
-          "SV_Target requires 16- or 32-bit floating-point components");
+    if (E.Cols < 1 || E.Cols > 4 ||
+        (E.CompType != ElementType::F16 && E.CompType != ElementType::F32 &&
+         E.CompType != ElementType::I16 && E.CompType != ElementType::U16 &&
+         E.CompType != ElementType::I32 && E.CompType != ElementType::U32))
+      return signatureError("SV_Target requires up to four 16- or 32-bit "
+                            "floating-point or integer components");
     break;
   case dxbc::PSV::SemanticKind::Position:
     if (E.Rows != 1 || E.Cols != 4 ||

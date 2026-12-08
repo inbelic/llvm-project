@@ -13983,7 +13983,8 @@ def err_hlsl_semantic_invalid_type
             "%select{16 or 32 bit integer|32 bit integer|"
             "16 or 32 bit floating-point|16 or 32 bit unsigned integer|"
             "32 bit unsigned integer|bool or 32 bit integer|"
-            "32 bit floating-point}3 type "
+            "32 bit floating-point|16 or 32 bit numeric or bool|"
+            "16 or 32 bit numeric}3 type "
             "(was %4)">;
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;

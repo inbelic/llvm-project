@@ -101,10 +101,8 @@ float4 valid_types(nointerpolation int a : A, nointerpolation bool2 b : B,
 }
 
 // The input side of an inout parameter also needs interpolation validation.
-// SV_Target currently rejects integer types independently of interpolation.
 [shader("pixel")]
-// expected-error@+2 {{cannot be used with type 'uint'}}
-// expected-error@+1 {{semantic 'SV_Target' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'uint' (aka 'unsigned int'))}}
+// expected-error@+1 {{cannot be used with type 'uint'}}
 void invalid_inout(linear inout uint a : SV_Target) {
   a = 0;
 }

@@ -1587,12 +1587,20 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* vector of */ 2 << 4
           << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
     return;
-  case SemanticKind::Target:
-    if (!isFloatOrHalfElement(ElemTy) || Components > 4)
+  case SemanticKind::Target: {
+    // Render targets accept float, int, uint, and bool components up to 32
+    // bits. SPIR-V fragment outputs cannot use OpTypeBool, so bool is only
+    // accepted on DXIL where it is stored as a 32-bit uint component.
+    bool IsValidElem = isFloatOrHalfElement(ElemTy) ||
+                       isIntUpTo32Element(Ctx, ElemTy) ||
+                       (!IsSPIRV && ElemTy->isBooleanType());
+    if (!IsValidElem || Components > 4)
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
-          << /* 16 or 32 bit floating-point */ 2 << DeclaredTy;
+          << /* 16 or 32 bit numeric (or bool) */ (IsSPIRV ? 8 : 7)
+          << DeclaredTy;
     return;
+  }
   case SemanticKind::CullDistance: {
     // DXIL packs the elements into at most two signature rows and SPIR-V
     // flattens them into a single float array, so arrays of scalars and vectors
