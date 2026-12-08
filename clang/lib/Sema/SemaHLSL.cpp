@@ -43,6 +43,7 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/Frontend/HLSL/HLSLBinding.h"
 #include "llvm/Frontend/HLSL/RootSignatureValidations.h"
+#include "llvm/Frontend/HLSL/SemanticSignaturePacking.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/DXILABI.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -1348,7 +1349,7 @@ void SemaHLSL::CheckEntryPoint(FunctionDecl *FD) {
 
 void SemaHLSL::checkSemanticAnnotation(
     FunctionDecl *EntryPoint, const Decl *Param,
-    const HLSLAppliedSemanticAttr *SemanticAttr, const SemanticContext &SC,
+    const HLSLAppliedSemanticAttr *SemanticAttr, SemanticContext &SC,
     unsigned ElementCount) {
   auto *ShaderAttr = EntryPoint->getAttr<HLSLShaderAttr>();
   assert(ShaderAttr && "Entry point has no shader attribute");
@@ -1366,14 +1367,13 @@ void SemaHLSL::checkSemanticAnnotation(
   // A system-value name can have an arbitrary interpretation, for example
   // SV_Position on a vertex input. Only the general type restrictions apply.
   if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary) {
-    diagnoseSemanticType(Param, SemanticAttr, SemanticKind::Arbitrary, ST,
-                         SC.CurrentIOType, ElementCount);
+    diagnoseSemanticType(Param, SemanticAttr, SemanticKind::Arbitrary, ST, SC,
+                         ElementCount);
     return;
   }
 
   diagnoseSystemSemanticIndex(SemanticAttr, Kind, ElementCount);
-  diagnoseSemanticType(Param, SemanticAttr, Kind, ST, SC.CurrentIOType,
-                       ElementCount);
+  diagnoseSemanticType(Param, SemanticAttr, Kind, ST, SC, ElementCount);
   diagnoseSemanticShaderModel(SemanticAttr, Kind);
 }
 
@@ -1484,7 +1484,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
                                     const HLSLAppliedSemanticAttr *A,
                                     SemanticKind Kind,
                                     llvm::Triple::EnvironmentType Stage,
-                                    IOType CurrentIOType,
+                                    SemanticContext &SC,
                                     unsigned ElementCount) {
   assert(Kind != SemanticKind::Invalid && "expected a valid semantic");
   ASTContext &Ctx = getASTContext();
@@ -1513,7 +1513,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   // (NotAllocated) do not have a signature element and must use scalar/vector
   // types directly.
   if (!IsSPIRV && Kind != SemanticKind::Arbitrary &&
-      llvm::hlsl::getInterpretationKind(Kind, Stage, CurrentIOType) !=
+      llvm::hlsl::getInterpretationKind(Kind, Stage, SC.CurrentIOType) !=
           llvm::hlsl::SemanticInterpretation::NotAllocated) {
     if (const auto *MT = T->getAs<ConstantMatrixType>()) {
       IsMatrix = true;
@@ -1551,7 +1551,7 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << DeclaredTy;
     return;
   case SemanticKind::Coverage: {
-    if (any(CurrentIOType & IOType::Out)) {
+    if (any(SC.CurrentIOType & IOType::Out)) {
       if ((IsSPIRV && (DeclaredTy != T || !T->isScalarType())) ||
           !ElemTy->isUnsignedIntegerType() ||
           !isIntElementOfWidth(Ctx, ElemTy, 32) || Components != 1)
@@ -1623,20 +1623,42 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << DeclaredTy;
     return;
   }
+  case SemanticKind::ClipDistance:
   case SemanticKind::CullDistance: {
     // DXIL packs the elements into at most two signature rows and SPIR-V
-    // flattens them into a single float array, so arrays of scalars and vectors
-    // are allowed. DXIL accepts 16- or 32-bit floats. SPIR-V requires 32-bit
-    // floats (see VUID-CullDistance-CullDistance-04200), and half is rejected
-    // even when it is a 32-bit float so that its meaning does not depend on
-    // -fnative-half-type.
+    // flattens them into a single float array. DXIL accepts 16- or 32-bit
+    // floats. SPIR-V requires 32-bit floats (see
+    // VUID-CullDistance-CullDistance-04200), and half is rejected even when it
+    // is a 32-bit float so that its meaning does not depend on
+    // -fnative-half-type. SPIR-V also rejects matrices.
     bool IsValidFloat =
         IsSPIRV ? ElemTy->isFloat32Type() : isFloatOrHalfElement(ElemTy);
-    if (!IsValidFloat || Components > 4)
+    if (!IsValidFloat || Components > 4) {
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar or vector of up to */ 1 << 4
           << /* 32 bit floating-point / 16 or 32 bit floating-point */
           (IsSPIRV ? 6 : 2) << DeclaredTy;
+      return;
+    }
+    if (!IsSPIRV) {
+      if (ElementCount > llvm::hlsl::MaxClipCullRows) {
+        Diag(A->getLoc(), diag::err_hlsl_semantic_too_many_rows)
+            << A->getAttrName() << llvm::hlsl::MaxClipCullRows << ElementCount;
+        return;
+      }
+      SC.ClipCullComponents += ElementCount * Components;
+      if (SC.ClipCullComponents >
+          llvm::hlsl::MaxClipCullRows * llvm::hlsl::MaxSignatureCols) {
+        if (!SC.DiagnosedClipCullComponents) {
+          StringRef Dir =
+              any(SC.CurrentIOType & IOType::In) ? "inputs" : "outputs";
+          Diag(A->getLoc(), diag::err_hlsl_semantic_clip_cull_overflow)
+              << llvm::Triple::getEnvironmentTypeName(Stage) << Dir;
+          SC.DiagnosedClipCullComponents = true;
+        }
+        return;
+      }
+    }
     return;
   }
   case SemanticKind::VertexID:

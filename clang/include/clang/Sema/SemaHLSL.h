@@ -293,6 +293,9 @@ private:
     // Lowercased semantic names with indices, mapped to their first use for
     // overlap diagnostics.
     llvm::StringMap<SourceLocation> ActiveSemantics = {};
+    // Total components used by clip and cull distance semantics.
+    unsigned ClipCullComponents = 0;
+    bool DiagnosedClipCullComponents = false;
     // The IOType of this semantic set.
     llvm::hlsl::IOType CurrentIOType;
   };
@@ -309,8 +312,7 @@ private:
 
   void checkSemanticAnnotation(FunctionDecl *EntryPoint, const Decl *Param,
                                const HLSLAppliedSemanticAttr *SemanticAttr,
-                               const SemanticContext &SC,
-                               unsigned ElementCount);
+                               SemanticContext &SC, unsigned ElementCount);
 
   bool determineActiveSemanticOnScalar(FunctionDecl *FD,
                                        DeclaratorDecl *OutputDecl,
@@ -344,8 +346,7 @@ private:
   void diagnoseSemanticType(const Decl *D, const HLSLAppliedSemanticAttr *A,
                             llvm::dxbc::PSV::SemanticKind SemanticKind,
                             llvm::Triple::EnvironmentType Stage,
-                            llvm::hlsl::IOType CurrentIOType,
-                            unsigned ElementCount);
+                            SemanticContext &SC, unsigned ElementCount);
 
   void diagnoseSemanticShaderModel(const HLSLAppliedSemanticAttr *A,
                                    llvm::dxbc::PSV::SemanticKind SemanticKind);

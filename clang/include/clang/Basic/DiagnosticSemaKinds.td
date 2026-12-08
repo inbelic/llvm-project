@@ -13988,6 +13988,9 @@ def err_hlsl_semantic_invalid_type
             "(was %4)">;
 def err_hlsl_semantic_too_many_rows
     : Error<"semantic %0 can have at most %1 %plural{1:row|:rows}1 (was %2)">;
+def err_hlsl_semantic_clip_cull_overflow
+    : Error<"clip and cull distance semantics cannot exceed 8 components in %0 "
+            "shader %1">;
 def err_hlsl_init_priority_unsupported : Error<
   "initializer priorities are not supported in HLSL">;
 def err_hlsl_semantic_index_overlap : Error<"semantic index overlap %0">;

@@ -46,6 +46,18 @@ void bad_bool(bool c : SV_CullDistance) {}
 float2x2 shape_matrix() : SV_CullDistance { return 0; }
 // spirv-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'float2x2' (aka 'matrix<float, 2, 2>'))}}
 [shader("pixel")]
+void bad_three_rows(float c[3] : SV_CullDistance) {}
+// dxil-error@-1 {{semantic 'SV_CullDistance' can have at most 2 rows (was 3)}}
+[shader("pixel")]
+void bad_matrix_four_rows(float1x4 c : SV_CullDistance) {}
+// dxil-error@-1 {{semantic 'SV_CullDistance' can have at most 2 rows (was 4)}}
+// spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'float1x4' (aka 'matrix<float, 1, 4>'))}}
+[shader("pixel")]
+void bad_too_many_components(float4 a : SV_CullDistance0,
+                             float4 b : SV_CullDistance1,
+                             float c : SV_CullDistance2) {}
+// dxil-error@-1 {{clip and cull distance semantics cannot exceed 8 components in pixel shader inputs}}
+[shader("pixel")]
 void bad_int_array(int c[2] : SV_CullDistance) {}
 // dxil-error@-1 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 16 or 32 bit floating-point type (was 'int[2]')}}
 // spirv-error@-2 {{semantic 'SV_CullDistance' must be a scalar or vector of up to 4 components of 32 bit floating-point type (was 'int[2]')}}
